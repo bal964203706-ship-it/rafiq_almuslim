@@ -1,4 +1,3 @@
-
 #!/bin/bash
 set -e
 
@@ -157,6 +156,8 @@ const List<Dua> kDuas = [
 EOF
 
 cat > lib/data/daily_data.dart << 'EOF'
+import 'adhkar_data.dart';
+
 class DailyItem {
   final String text;
   final String source;
@@ -187,23 +188,21 @@ const List<DailyItem> kDailyHadiths = [
   DailyItem('من صلى علي صلاة صلى الله عليه بها عشراً', 'مسلم'),
 ];
 
-DailyItem _pick<T>(List<T> list, int day) {
-  return list[day % list.length] as DailyItem;
-}
+DailyItem _pick(List<DailyItem> list, int day) => list[day % list.length];
 
 DailyItem getAyahOfDay() {
-  final day = DateTime.now().day + DateTime.now().month * 31;
-  return _pick(kDailyAyahs, day);
+  final now = DateTime.now();
+  return _pick(kDailyAyahs, now.day + now.month * 31);
 }
 
 DailyItem getHadithOfDay() {
-  final day = DateTime.now().day + DateTime.now().month * 17;
-  return _pick(kDailyHadiths, day);
+  final now = DateTime.now();
+  return _pick(kDailyHadiths, now.day + now.month * 17);
 }
 
 String getDuaOfDay() {
-  final day = DateTime.now().day + DateTime.now().month * 13;
-  final d = kDuas[day % kDuas.length];
+  final now = DateTime.now();
+  final d = kDuas[(now.day + now.month * 13) % kDuas.length];
   return '${d.title}\n\n${d.text}';
 }
 EOF
