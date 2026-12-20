@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:geolocator/geolocator.dart';
 import '../core/constants.dart';
 import '../data/prayer_api.dart';
+import '../data/cities_data.dart';
 
 class PrayerTimesScreen extends StatefulWidget {
   const PrayerTimesScreen({super.key});
@@ -19,6 +20,8 @@ class PrayerTimesScreen extends StatefulWidget {
 class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   Map<String, dynamic>? _timings;
   String? _error;
+  City _selectedCity = kCities.first;
+  bool _useGps = true;
 
   @override
   void initState() {
@@ -27,12 +30,46 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
   }
 
   Future<void> _load() async {
+    setState(() {
+      _timings = null;
+      _error = null;
+    });
     try {
-      final pos = await Geolocator.getCurrentPosition();
-      final data = await PrayerApi.getTimes(pos.latitude, pos.longitude);
+      double lat, lon;
+      if (_useGps) {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        );
+        lat = pos.latitude;
+        lon = pos.longitude;
+      } else {
+        lat = _selectedCity.lat;
+        lon = _selectedCity.lon;
+      }
+      final data = await PrayerApi.getTimes(lat, lon);
       if (mounted) setState(() => _timings = data['timings'] as Map<String, dynamic>);
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذّر تحديد الموقع أو تحميل المواقيت');
+    }
+  }
+
+  Future<void> _pickCity() async {
+    final c = await showModalBottomSheet<City>(
+      context: context,
+      builder: (_) => ListView(
+        shrinkWrap: true,
+        children: kCities.map((city) => ListTile(
+          title: Text(city.name, style: GoogleFonts.amiri(fontSize: 20)),
+          onTap: () => Navigator.pop(context, city),
+        )).toList(),
+      ),
+    );
+    if (c != null) {
+      setState(() {
+        _selectedCity = c;
+        _useGps = false;
+      });
+      _load();
     }
   }
 
@@ -41,22 +78,48 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('مواقيت الصلاة', style: GoogleFonts.amiri(fontSize: 26, fontWeight: FontWeight.bold)),
+        actions: [
+          IconButton(icon: const Icon(Icons.location_city), onPressed: _pickCity),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
+        ],
       ),
-      body: _error != null
-          ? Center(child: Text(_error!))
-          : _timings == null
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _row('الفجر', _timings!['Fajr']),
-                    _row('الشروق', _timings!['Sunrise']),
-                    _row('الظهر', _timings!['Dhuhr']),
-                    _row('العصر', _timings!['Asr']),
-                    _row('المغرب', _timings!['Maghrib']),
-                    _row('العشاء', _timings!['Isha']),
-                  ],
-                ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              _useGps ? 'الموقع الحالي (GPS)' : 'المدينة: ${_selectedCity.name}',
+              style: const TextStyle(fontWeight: FontWeight.bold, color: kGold),
+            ),
+          ),
+          Expanded(
+            child: _error != null
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(_error!),
+                        const SizedBox(height: 12),
+                        ElevatedButton(onPressed: _pickCity, child: const Text('اختيار مدينة يدوياً')),
+                      ],
+                    ),
+                  )
+                : _timings == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          _row('الفجر', _timings!['Fajr']),
+                          _row('الشروق', _timings!['Sunrise']),
+                          _row('الظهر', _timings!['Dhuhr']),
+                          _row('العصر', _timings!['Asr']),
+                          _row('المغرب', _timings!['Maghrib']),
+                          _row('العشاء', _timings!['Isha']),
+                        ],
+                      ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -78,6 +141,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../core/constants.dart';
+import '../data/cities_data.dart';
 
 class QiblaScreen extends StatefulWidget {
   const QiblaScreen({super.key});
@@ -87,6 +151,9 @@ class QiblaScreen extends StatefulWidget {
 
 class _QiblaScreenState extends State<QiblaScreen> {
   double? _qiblaAngle;
+  City _selectedCity = kCities.first;
+  bool _useGps = true;
+  String? _error;
 
   @override
   void initState() {
@@ -95,11 +162,27 @@ class _QiblaScreenState extends State<QiblaScreen> {
   }
 
   Future<void> _load() async {
+    setState(() {
+      _qiblaAngle = null;
+      _error = null;
+    });
     try {
-      final pos = await Geolocator.getCurrentPosition();
-      final angle = _calculateQibla(pos.latitude, pos.longitude);
+      double lat, lon;
+      if (_useGps) {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        );
+        lat = pos.latitude;
+        lon = pos.longitude;
+      } else {
+        lat = _selectedCity.lat;
+        lon = _selectedCity.lon;
+      }
+      final angle = _calculateQibla(lat, lon);
       if (mounted) setState(() => _qiblaAngle = angle);
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _error = 'تعذّر تحديد الموقع. اختر مدينة يدوياً.');
+    }
   }
 
   double _calculateQibla(double lat, double lon) {
@@ -114,28 +197,66 @@ class _QiblaScreenState extends State<QiblaScreen> {
     return (brng + 360) % 360;
   }
 
+  Future<void> _pickCity() async {
+    final c = await showModalBottomSheet<City>(
+      context: context,
+      builder: (_) => ListView(
+        shrinkWrap: true,
+        children: kCities.map((city) => ListTile(
+          title: Text(city.name),
+          onTap: () => Navigator.pop(context, city),
+        )).toList(),
+      ),
+    );
+    if (c != null) {
+      setState(() {
+        _selectedCity = c;
+        _useGps = false;
+      });
+      _load();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('القبلة')),
-      body: _qiblaAngle == null
-          ? const Center(child: CircularProgressIndicator())
-          : Center(
+      appBar: AppBar(
+        title: const Text('القبلة'),
+        actions: [
+          IconButton(icon: const Icon(Icons.location_city), onPressed: _pickCity),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
+        ],
+      ),
+      body: _error != null
+          ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Transform.rotate(
-                    angle: _qiblaAngle! * math.pi / 180,
-                    child: const Icon(Icons.navigation, size: 180, color: kGold),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'اتجاه القبلة: ${_qiblaAngle!.round()}°',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kGreen),
-                  ),
+                  Text(_error!),
+                  const SizedBox(height: 12),
+                  ElevatedButton(onPressed: _pickCity, child: const Text('اختيار مدينة يدوياً')),
                 ],
               ),
-            ),
+            )
+          : _qiblaAngle == null
+              ? const Center(child: CircularProgressIndicator())
+              : Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(_useGps ? 'الموقع الحالي (GPS)' : 'المدينة: ${_selectedCity.name}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: kGold)),
+                      const SizedBox(height: 20),
+                      Transform.rotate(
+                        angle: _qiblaAngle! * math.pi / 180,
+                        child: const Icon(Icons.navigation, size: 180, color: kGold),
+                      ),
+                      const SizedBox(height: 20),
+                      Text('اتجاه القبلة: ${_qiblaAngle!.round()}°',
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kGreen)),
+                    ],
+                  ),
+                ),
     );
   }
 }
