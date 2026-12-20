@@ -126,6 +126,28 @@ class _JuzTab extends StatelessWidget {
   }
 }
 
+class _ZakhrafaBg extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = kGold.withValues(alpha: 0.06)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+
+    const step = 60.0;
+    for (double y = 0; y < size.height; y += step) {
+      for (double x = 0; x < size.width; x += step) {
+        final offset = ((x ~/ step) % 2 == 0) ? 0.0 : step / 2;
+        canvas.drawCircle(Offset(x + offset, y), 18, paint);
+        canvas.drawLine(Offset(x + offset - 10, y), Offset(x + offset + 10, y), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class SurahScreen extends StatefulWidget {
   final Map<String, dynamic> surah;
   const SurahScreen({super.key, required this.surah});
@@ -136,7 +158,8 @@ class SurahScreen extends StatefulWidget {
 class _SurahScreenState extends State<SurahScreen> {
   List<Map<String, dynamic>>? _ayahs;
   List<Map<String, dynamic>>? _tafsir;
-  bool _showTafsir = false;
+  final PageController _pc = PageController();
+  int _pageIndex = 0;
 
   @override
   void initState() {
@@ -154,79 +177,166 @@ class _SurahScreenState extends State<SurahScreen> {
   }
 
   @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFFBF6E9),
       appBar: AppBar(
         title: Text(widget.surah['name'] as String, style: GoogleFonts.amiri(fontSize: 24, fontWeight: FontWeight.bold)),
         actions: [
           IconButton(
-            icon: Icon(_showTafsir ? Icons.text_snippet : Icons.text_snippet_outlined),
-            onPressed: () => setState(() => _showTafsir = !_showTafsir),
+            icon: const Icon(Icons.text_snippet_outlined),
+            onPressed: () {
+              if (_tafsir == null) return;
+              _showTafsirSheet(context);
+            },
           ),
         ],
       ),
       body: _ayahs == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _ayahs!.length,
-              itemBuilder: (c, i) {
-                final a = _ayahs![i];
-                final t = (_tafsir != null && i < _tafsir!.length) ? _tafsir![i] : null;
-                final num = a['numberInSurah'] ?? (i + 1);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(14),
+          : Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  color: kGreen,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    widget.surah['name'] as String,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.amiri(fontSize: 22, fontWeight: FontWeight.bold, color: kGold),
+                  ),
+                ),
+                Expanded(
+                  child: PageView.builder(
+                    controller: _pc,
+                    itemCount: (_ayahs!.length / 5).ceil(),
+                    onPageChanged: (i) => setState(() => _pageIndex = i),
+                    itemBuilder: (c, p) {
+                      final start = p * 5;
+                      final end = (start + 5 <= _ayahs!.length) ? start + 5 : _ayahs!.length;
+                      final chunk = _ayahs!.sublist(start, end);
+                      return Container(
+                        margin: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
+                          color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: kGold.withValues(alpha: 0.3)),
+                          border: Border.all(color: kGold, width: 2),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: kGold.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(8),
+                        child: CustomPaint(
+                          painter: _ZakhrafaBg(),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: chunk.map((a) {
+                                final num = a['numberInSurah'] ?? 1;
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 14),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        a['text'] as String,
+                                        textAlign: TextAlign.right,
+                                        textDirection: TextDirection.rtl,
+                                        style: GoogleFonts.amiriQuran(fontSize: 24, height: 2.2, color: Colors.black87),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Container(
+                                          width: 32,
+                                          height: 32,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: kGold.withValues(alpha: 0.25),
+                                            border: Border.all(color: kGold, width: 1.5),
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              '$num',
+                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: kGreenDark),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  child: Text('$num', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                ),
-                              ],
+                                );
+                              }).toList(),
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              a['text'] as String,
-                              textAlign: TextAlign.right,
-                              textDirection: TextDirection.rtl,
-                              style: GoogleFonts.amiriQuran(fontSize: 22, height: 2.2, fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (_showTafsir && t != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, right: 8, left: 8),
-                          child: Text(
-                            t['text'] as String,
-                            textAlign: TextAlign.right,
-                            textDirection: TextDirection.rtl,
-                            style: GoogleFonts.cairo(fontSize: 15, height: 1.8, color: Colors.grey),
                           ),
                         ),
+                      );
+                    },
+                  ),
+                ),
+                Container(
+                  color: kGreen,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_forward, color: Colors.white),
+                        onPressed: _pageIndex > 0
+                            ? () => _pc.previousPage(duration: const Duration(milliseconds: 300), curve: Curves.easeInOut)
+                            : null,
+                      ),
+                      Text(
+                        'صفحة ${_pageIndex + 1} / ${(_ayahs!.length / 5).ceil()}',
+                        style: GoogleFonts.amiri(fontSize: 18, color: kGold, fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        onPressed: _pageIndex < (_ayahs!.length / 5).ceil() - 1
+                            ? () => _pc.nextPage(duration: const Duration(milliseconds: 300), curve: Curves.easeInOut)
+                            : null,
+                      ),
                     ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
+    );
+  }
+
+  void _showTafsirSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (c, sc) => ListView.builder(
+          controller: sc,
+          padding: const EdgeInsets.all(16),
+          itemCount: _tafsir!.length,
+          itemBuilder: (c, i) {
+            final t = _tafsir![i];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('آية ${t['numberInSurah']}', style: const TextStyle(fontWeight: FontWeight.bold, color: kGreen)),
+                  const SizedBox(height: 6),
+                  Text(t['text'] as String, textAlign: TextAlign.right, textDirection: TextDirection.rtl, style: GoogleFonts.cairo(fontSize: 15, height: 1.8)),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -314,8 +424,8 @@ class AdhkarScreen extends StatelessWidget {
         ),
         body: const TabBarView(
           children: [
-            _AdhkarList(adList: kMorningAdhkar),
-            _AdhkarList(adList: kEveningAdhkar),
+            AdhkarPageView(adList: kMorningAdhkar),
+            AdhkarPageView(adList: kEveningAdhkar),
           ],
         ),
       ),
@@ -323,43 +433,100 @@ class AdhkarScreen extends StatelessWidget {
   }
 }
 
-class _AdhkarList extends StatelessWidget {
+class AdhkarPageView extends StatefulWidget {
   final List<Dhikr> adList;
-  const _AdhkarList({required this.adList});
+  const AdhkarPageView({super.key, required this.adList});
+
+  @override
+  State<AdhkarPageView> createState() => _AdhkarPageViewState();
+}
+
+class _AdhkarPageViewState extends State<AdhkarPageView> {
+  final PageController _pc = PageController();
+  int _idx = 0;
+  int _count = 0;
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: adList.length,
-      itemBuilder: (c, i) {
-        final d = adList[i];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  d.text,
-                  textAlign: TextAlign.right,
-                  textDirection: TextDirection.rtl,
-                  style: GoogleFonts.amiri(fontSize: 18, height: 1.8, fontWeight: FontWeight.w600),
+    final d = widget.adList[_idx];
+    return Column(
+      children: [
+        Expanded(
+          child: PageView.builder(
+            controller: _pc,
+            itemCount: widget.adList.length,
+            onPageChanged: (i) => setState(() { _idx = i; _count = 0; }),
+            itemBuilder: (c, i) {
+              final dh = widget.adList[i];
+              return Padding(
+                padding: const EdgeInsets.all(20),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: kGold, width: 2),
+                  ),
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        dh.text,
+                        textAlign: TextAlign.center,
+                        textDirection: TextDirection.rtl,
+                        style: GoogleFonts.amiri(fontSize: 22, height: 2.0, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 20),
+                      Text('التكرار: ${dh.count} مرة', style: const TextStyle(color: kGold, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('التكرار: ${d.count}', style: const TextStyle(color: kGreen, fontWeight: FontWeight.bold)),
-                    const Icon(Icons.touch_app, color: kGold),
-                  ],
-                ),
-              ],
-            ),
+              );
+            },
           ),
-        );
-      },
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          color: kGreen,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_forward, color: Colors.white),
+                onPressed: _idx > 0
+                    ? () => _pc.previousPage(duration: const Duration(milliseconds: 300), curve: Curves.easeInOut)
+                    : null,
+              ),
+              GestureDetector(
+                onTap: () => setState(() => _count++),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: kGold,
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: Text(
+                    '$_count / ${d.count}',
+                    style: const TextStyle(color: kGreenDark, fontWeight: FontWeight.bold, fontSize: 18),
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: _idx < widget.adList.length - 1
+                    ? () => _pc.nextPage(duration: const Duration(milliseconds: 300), curve: Curves.easeInOut)
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -371,8 +538,21 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../data/adhkar_data.dart';
 
-class DuasScreen extends StatelessWidget {
+class DuasScreen extends StatefulWidget {
   const DuasScreen({super.key});
+  @override
+  State<DuasScreen> createState() => _DuasScreenState();
+}
+
+class _DuasScreenState extends State<DuasScreen> {
+  final PageController _pc = PageController();
+  int _idx = 0;
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -380,35 +560,71 @@ class DuasScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text('الأدعية', style: GoogleFonts.amiri(fontSize: 26, fontWeight: FontWeight.bold)),
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: kDuas.length,
-        itemBuilder: (c, i) {
-          final d = kDuas[i];
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    d.title,
-                    textAlign: TextAlign.right,
-                    style: GoogleFonts.amiri(fontSize: 20, fontWeight: FontWeight.bold, color: kGold),
+      body: Column(
+        children: [
+          Expanded(
+            child: PageView.builder(
+              controller: _pc,
+              itemCount: kDuas.length,
+              onPageChanged: (i) => setState(() => _idx = i),
+              itemBuilder: (c, i) {
+                final d = kDuas[i];
+                return Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: kGold, width: 2),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          d.title,
+                          style: GoogleFonts.amiri(fontSize: 24, fontWeight: FontWeight.bold, color: kGold),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          d.text,
+                          textAlign: TextAlign.center,
+                          textDirection: TextDirection.rtl,
+                          style: GoogleFonts.amiri(fontSize: 20, height: 2.0, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    d.text,
-                    textAlign: TextAlign.right,
-                    textDirection: TextDirection.rtl,
-                    style: GoogleFonts.amiri(fontSize: 17, height: 1.8, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
-          );
-        },
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            color: kGreen,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.arrow_forward, color: Colors.white),
+                  onPressed: _idx > 0
+                      ? () => _pc.previousPage(duration: const Duration(milliseconds: 300), curve: Curves.easeInOut)
+                      : null,
+                ),
+                Text(
+                  'دعاء ${_idx + 1} / ${kDuas.length}',
+                  style: GoogleFonts.amiri(fontSize: 18, color: kGold, fontWeight: FontWeight.bold),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  onPressed: _idx < kDuas.length - 1
+                      ? () => _pc.nextPage(duration: const Duration(milliseconds: 300), curve: Curves.easeInOut)
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
