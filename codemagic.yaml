@@ -1,1 +1,31 @@
-
+workflows:
+  android-build:
+    name: Build Rafiq Almuslim APK
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+    scripts:
+      - name: Create Flutter project
+        script: flutter create --org com.rafiqalmuslim --project-name rafiq_almuslim .
+      - name: Remove default main
+        script: rm -f lib/main.dart
+      - name: Add permissions
+        script: |
+          perl -i -pe 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+      - name: Setup assets
+        script: mkdir -p assets/data
+      - name: Generate part 1
+        script: bash script_part1.sh
+      - name: Generate part 2
+        script: bash script_part2.sh
+      - name: Generate part 3
+        script: bash script_part3.sh
+      - name: Generate part 4
+        script: bash script_part4.sh
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Build APK
+        script: flutter build apk --release
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
