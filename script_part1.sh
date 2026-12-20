@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-mkdir -p lib/core lib/data lib/screens lib/widgets
+mkdir -p lib/core lib/data lib/screens
 
 cat > lib/core/constants.dart << 'EOF'
 import 'package:flutter/material.dart';
@@ -10,7 +10,7 @@ const Color kGreen = Color(0xFF0E3B2E);
 const Color kGreenDark = Color(0xFF07261D);
 const Color kGreenLight = Color(0xFF1A5B45);
 const Color kGold = Color(0xFFD4AF37);
-const Color kBgLight = Color(0xFFF8F9FA);
+const Color kBgLight = Color(0xFFFBF6E9);
 const Color kBgDark = Color(0xFF0A1F17);
 const Color kCardDark = Color(0xFF13352A);
 
@@ -97,6 +97,14 @@ class QuranApi {
     final data = j['data'] as Map<String, dynamic>;
     return (data['ayahs'] as List).cast<Map<String, dynamic>>();
   }
+
+  static Future<List<Map<String, dynamic>>> getAudioSurah(int surah, String reciter) async {
+    final r = await http.get(Uri.parse('$_base/surah/$surah/$reciter')).timeout(const Duration(seconds: 25));
+    if (r.statusCode != 200) throw Exception('audio $surah ${r.statusCode}');
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    final data = j['data'] as Map<String, dynamic>;
+    return (data['ayahs'] as List).cast<Map<String, dynamic>>();
+  }
 }
 EOF
 
@@ -113,6 +121,29 @@ class PrayerApi {
     return j['data'] as Map<String, dynamic>;
   }
 }
+EOF
+
+cat > lib/data/cities_data.dart << 'EOF'
+class City {
+  final String name;
+  final double lat;
+  final double lon;
+  const City(this.name, this.lat, this.lon);
+}
+
+const List<City> kCities = [
+  City('الخرطوم', 15.5007, 32.5599),
+  City('أمدرمان', 15.6445, 32.4777),
+  City('بورتسودان', 19.6158, 37.2164),
+  City('كسلا', 15.4507, 36.4040),
+  City('القضارف', 14.0348, 35.3834),
+  City('ود مدني', 14.4012, 33.5199),
+  City('سنار', 13.5489, 33.6000),
+  City('الأبيض', 13.1833, 30.2167),
+  City('الفاشر', 13.6279, 25.3494),
+  City('نيالا', 12.0500, 24.8807),
+  City('دنقلا', 19.1653, 30.4796),
+];
 EOF
 
 cat > lib/data/adhkar_data.dart << 'EOF'
@@ -153,11 +184,22 @@ const List<Dua> kDuas = [
   Dua('دعاء الاستخارة', 'اللَّهُمَّ إِنِّي أَسْتَخِيرُكَ بِعِلْمِكَ وَأَسْتَقْدِرُكَ بِقُدْرَتِكَ'),
   Dua('دعاء الفرج', 'لَا إِلَهَ إِلَّا اللَّهُ الْعَظِيمُ الْحَلِيمُ، لَا إِلَهَ إِلَّا اللَّهُ رَبُّ الْعَرْشِ الْعَظِيمِ'),
 ];
+
+const List<Dua> kMuslimDuas = [
+  Dua('دعاء الاستيقاظ', 'الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ'),
+  Dua('دعاء دخول الخلاء', 'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْخُبُثِ وَالْخَبَائِثِ'),
+  Dua('دعاء الخروج من الخلاء', 'غُفْرَانَكَ'),
+  Dua('دعاء قبل الطعام', 'بِسْمِ اللَّهِ'),
+  Dua('دعاء بعد الطعام', 'الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا وَجَعَلَنَا مُسْلِمِينَ'),
+  Dua('دعاء دخول المسجد', 'اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ'),
+  Dua('دعاء الخروج من المسجد', 'اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ'),
+  Dua('دعاء لبس الثوب', 'الْحَمْدُ لِلَّهِ الَّذِي كَسَانِي هَذَا وَرَزَقَنِيهِ مِنْ غَيْرِ حَوْلٍ مِنِّي وَلَا قُوَّةٍ'),
+  Dua('دعاء الركوب', 'سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ'),
+  Dua('دعاء السفر', 'اللَّهُمَّ إِنَّا نَسْأَلُكَ فِي سَفَرِنَا هَذَا الْبِرَّ وَالتَّقْوَى'),
+];
 EOF
 
 cat > lib/data/daily_data.dart << 'EOF'
-import 'adhkar_data.dart';
-
 class DailyItem {
   final String text;
   final String source;
@@ -205,4 +247,34 @@ String getDuaOfDay() {
   final d = kDuas[(now.day + now.month * 13) % kDuas.length];
   return '${d.title}\n\n${d.text}';
 }
+EOF
+
+cat > lib/data/adhans_data.dart << 'EOF'
+class AdhanReciter {
+  final String name;
+  final String url;
+  const AdhanReciter(this.name, this.url);
+}
+
+const List<AdhanReciter> kAdhans = [
+  AdhanReciter('عبد الباسط عبد الصمد', 'https://cdn.islamic.network/adhans/128/AbdulBasitAbdulSamad.mp3'),
+  AdhanReciter('الحصري', 'https://cdn.islamic.network/adhans/128/Al-Hussary.mp3'),
+  AdhanReciter('المنشاوي', 'https://cdn.islamic.network/adhans/128/Al-Minshawi.mp3'),
+  AdhanReciter('مشاري العفاسي', 'https://cdn.islamic.network/adhans/128/MisharyAlafasy.mp3'),
+];
+EOF
+
+cat > lib/data/reciters_data.dart << 'EOF'
+class Reciter {
+  final String name;
+  final String id;
+  const Reciter(this.name, this.id);
+}
+
+const List<Reciter> kReciters = [
+  Reciter('مشاري العفاسي', 'ar.alafasy'),
+  Reciter('الحصري', 'ar.husary'),
+  Reciter('المنشاوي', 'ar.minshawi'),
+  Reciter('عبد الباسط', 'ar.abdulbasitmurattal'),
+];
 EOF
