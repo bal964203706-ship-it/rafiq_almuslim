@@ -1,4 +1,3 @@
-
 #!/bin/bash
 set -e
 
@@ -32,7 +31,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
       final pos = await Geolocator.getCurrentPosition();
       final data = await PrayerApi.getTimes(pos.latitude, pos.longitude);
       if (mounted) setState(() => _timings = data['timings'] as Map<String, dynamic>);
-    } catch (e) {
+    } catch (_) {
       if (mounted) setState(() => _error = 'تعذّر تحديد الموقع أو تحميل المواقيت');
     }
   }
@@ -75,50 +74,68 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
 EOF
 
 cat > lib/screens/qibla_screen.dart << 'EOF'
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter_qiblah/flutter_qiblah.dart';
+import 'package:geolocator/geolocator.dart';
 import '../core/constants.dart';
 
-class QiblaScreen extends StatelessWidget {
+class QiblaScreen extends StatefulWidget {
   const QiblaScreen({super.key});
+  @override
+  State<QiblaScreen> createState() => _QiblaScreenState();
+}
+
+class _QiblaScreenState extends State<QiblaScreen> {
+  double? _qiblaAngle;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final pos = await Geolocator.getCurrentPosition();
+      final angle = _calculateQibla(pos.latitude, pos.longitude);
+      if (mounted) setState(() => _qiblaAngle = angle);
+    } catch (_) {}
+  }
+
+  double _calculateQibla(double lat, double lon) {
+    const kaabaLat = 21.4225;
+    const kaabaLon = 39.8262;
+    final dLon = (kaabaLon - lon) * math.pi / 180;
+    final lat1 = lat * math.pi / 180;
+    final lat2 = kaabaLat * math.pi / 180;
+    final y = math.sin(dLon) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
+    final brng = math.atan2(y, x) * 180 / math.pi;
+    return (brng + 360) % 360;
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('القبلة')),
-      body: FutureBuilder<bool>(
-        future: FlutterQiblah.androidDeviceSensorSupport(),
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snap.data != true) {
-            return const Center(child: Text('البوصلة غير مدعومة على هذا الجهاز'));
-          }
-          return const QiblahCompassWidget();
-        },
-      ),
-    );
-  }
-}
-
-class QiblahCompassWidget extends StatelessWidget {
-  const QiblahCompassWidget({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<QiblahDirection>(
-      stream: FlutterQiblah.qiblahStream,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final dir = snapshot.data!;
-        return Center(
-          child: Transform.rotate(
-            angle: (dir.qiblah * 0.0174533) * -1,
-            child: const Icon(Icons.navigation, size: 160, color: kGold),
-          ),
-        );
-      },
+      body: _qiblaAngle == null
+          ? const Center(child: CircularProgressIndicator())
+          : Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Transform.rotate(
+                    angle: _qiblaAngle! * math.pi / 180,
+                    child: const Icon(Icons.navigation, size: 180, color: kGold),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'اتجاه القبلة: ${_qiblaAngle!.round()}°',
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kGreen),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }
